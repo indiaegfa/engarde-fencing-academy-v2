@@ -1,9 +1,24 @@
 import { useState } from "react";
 import {
-  Send, CheckCircle, Mail, Phone, MessageCircle,
+  Send, CheckCircle, AlertCircle, Mail, Phone, MessageCircle,
   Award, Swords, Dumbbell, Globe, Users,
   ClipboardList, Shirt, Droplets, Smile, ShieldCheck
 } from "lucide-react";
+import {
+  buildWhatsAppFallbackUrl,
+  submitInquiry,
+  type InquiryFormData,
+} from "@/lib/inquiry";
+
+const INQUIRY_WEBHOOK_URL = import.meta.env.VITE_INQUIRY_WEBHOOK_URL || "";
+
+const INITIAL_FORM: InquiryFormData = {
+  name: "",
+  phone: "",
+  email: "",
+  message: "",
+  website: "",
+};
 
 const WHY_CHOOSE = [
   { icon: Award, text: "Professional and experienced coaches" },
@@ -28,21 +43,34 @@ const BRING = [
 ];
 
 export default function EnrollSection() {
-  const [form, setForm] = useState({ name: "", phone: "", email: "", message: "" });
+  const [form, setForm] = useState<InquiryFormData>(INITIAL_FORM);
   const [submitted, setSubmitted] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
+    if (error) setError(null);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading) return;
+
+    setError(null);
     setLoading(true);
-    setTimeout(() => {
-      setLoading(false);
+
+    const result = await submitInquiry(INQUIRY_WEBHOOK_URL, form, {
+      source: typeof window !== "undefined" ? window.location.href : "",
+    });
+
+    setLoading(false);
+
+    if (result.ok) {
       setSubmitted(true);
-    }, 1000);
+    } else {
+      setError(result.error || "Could not send your inquiry. Please try again or use WhatsApp.");
+    }
   };
 
   return (
@@ -232,7 +260,7 @@ export default function EnrollSection() {
                       Thank you for reaching out. Our team will contact you within 24 hours to schedule your trial class.
                     </p>
                     <button
-                      onClick={() => { setSubmitted(false); setForm({ name: "", phone: "", email: "", message: "" }); }}
+                      onClick={() => { setSubmitted(false); setError(null); setForm(INITIAL_FORM); }}
                       className="text-[#c8102e] text-sm font-semibold underline hover:no-underline mt-2"
                     >
                       Submit another inquiry
@@ -240,6 +268,19 @@ export default function EnrollSection() {
                   </div>
                 ) : (
                   <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+                    {/* Honeypot field to catch automated spam bots without impacting real users */}
+                    <div className="hidden" aria-hidden="true">
+                      <label htmlFor="inquiry-website">Website</label>
+                      <input
+                        id="inquiry-website"
+                        type="text"
+                        name="website"
+                        value={form.website}
+                        onChange={handleChange}
+                        tabIndex={-1}
+                        autoComplete="off"
+                      />
+                    </div>
                     <div>
                       <label className="block text-xs font-semibold text-[#0d1f3c] uppercase tracking-wide mb-1.5" style={{ fontFamily: "Fira Sans, sans-serif" }}>
                         Full Name <span className="text-[#c8102e]">*</span>
@@ -295,6 +336,26 @@ export default function EnrollSection() {
                         className="w-full px-4 py-2.5 rounded-lg border border-gray-200 text-sm text-gray-800 focus:outline-none focus:border-[#1a2e5a] focus:ring-1 focus:ring-[#1a2e5a] transition-colors resize-none"
                       />
                     </div>
+                    {error && (
+                      <div
+                        role="alert"
+                        className="rounded-xl border border-red-200 bg-red-50 p-3.5 text-xs text-red-800 flex flex-col gap-2"
+                      >
+                        <div className="flex items-start gap-2">
+                          <AlertCircle size={16} className="text-[#c8102e] flex-shrink-0 mt-0.5" />
+                          <span>{error}</span>
+                        </div>
+                        <a
+                          href={buildWhatsAppFallbackUrl(form)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#25d366] px-3 py-2 text-xs font-bold text-white hover:opacity-90 transition-opacity"
+                        >
+                          <MessageCircle size={14} />
+                          Send these details via WhatsApp instead
+                        </a>
+                      </div>
+                    )}
                     <button
                       type="submit"
                       disabled={loading}

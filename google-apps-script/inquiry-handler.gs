@@ -13,6 +13,20 @@
 var SHEET_NAME = "Enquiries";
 var NOTIFY_EMAIL = "india.egfa@gmail.com"; // Change to your official email (e.g. info@egfa.in) if preferred
 var ACADEMY_NAME = "En Garde Fencing Academy";
+// Leave empty if you opened Extensions -> Apps Script from inside your Google Sheet.
+// If you created a standalone script at script.google.com, paste the Sheet ID from its URL:
+// https://docs.google.com/spreadsheets/d/<SPREADSHEET_ID>/edit
+var SPREADSHEET_ID = "";
+
+/**
+ * Run this once inside the Apps Script editor (Run -> testSetup) to trigger
+ * Google's permission prompt and verify your Sheet + Mail setup.
+ */
+function testSetup() {
+  var ss = getTargetSpreadsheet_();
+  Logger.log("Connected to spreadsheet: " + ss.getName() + " (" + ss.getUrl() + ")");
+  Logger.log("Remaining daily MailApp quota: " + MailApp.getRemainingDailyQuota());
+}
 
 function doPost(e) {
   var lock = LockService.getScriptLock();
@@ -39,7 +53,7 @@ function doPost(e) {
 
     lock.waitLock(10000);
 
-    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var ss = getTargetSpreadsheet_();
     var sheet = ss.getSheetByName(SHEET_NAME);
     if (!sheet) {
       sheet = ss.insertSheet(SHEET_NAME);
@@ -108,6 +122,7 @@ function doPost(e) {
 
     return jsonResponse_({ ok: true });
   } catch (err) {
+    console.error("doPost error:", err);
     return jsonResponse_({
       ok: false,
       error: "Server error while saving enquiry. Please try again or reach us on WhatsApp.",
@@ -117,6 +132,17 @@ function doPost(e) {
       lock.releaseLock();
     }
   }
+}
+
+function getTargetSpreadsheet_() {
+  var id = cleanText_(SPREADSHEET_ID, 200);
+  var ss = id ? SpreadsheetApp.openById(id) : SpreadsheetApp.getActiveSpreadsheet();
+  if (!ss) {
+    throw new Error(
+      "No Google Sheet found. Open this script via Extensions -> Apps Script from your Sheet, or set SPREADSHEET_ID."
+    );
+  }
+  return ss;
 }
 
 function parsePayload_(e) {
